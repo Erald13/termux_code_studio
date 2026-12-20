@@ -20,7 +20,7 @@ Public API
     diagnose() -> Diagnostics          is_termux_installed()   has_run_command_permission()
     request_run_command_permission()   open_termux()           copy_to_clipboard(text)
     run_command(path, args, workdir)   run_shell(command, workdir)
-    execute(command, workdir)          git_status(directory)   run_file(path)
+    execute(command, workdir)
     write_helper_script(name, content) run_helper_script(name, content, workdir)
 """
 from __future__ import annotations
@@ -306,28 +306,6 @@ def execute(command: str, workdir: Optional[str] = None, background: bool = Fals
     return RunResult(True, "clipboard",
                      f"{reason}\n\nCommand copied to the clipboard. In Termux, long-press and "
                      f"choose Paste, then press Enter:\n{command}", command)
-
-
-def git_status_command(directory: str) -> str:
-    return f"cd {shlex.quote(directory)} && git status"
-
-
-def git_status(directory: str) -> RunResult:
-    return execute(git_status_command(directory))
-
-
-_RUNNERS = {".py": "python", ".js": "node", ".mjs": "node", ".sh": "bash", ".bash": "bash",
-            ".rb": "ruby", ".lua": "lua", ".pl": "perl"}
-
-
-def run_file(path: str) -> RunResult:
-    """Run a script with the interpreter matching its extension, from its folder."""
-    interpreter = _RUNNERS.get(os.path.splitext(path)[1].lower())
-    if interpreter is None:
-        return RunResult(False, "none", f"No runner configured for '{os.path.splitext(path)[1]}' files.")
-    folder, name = os.path.split(os.path.abspath(path))
-    command = f"cd {shlex.quote(folder)} && {interpreter} {shlex.quote(name)}"
-    return execute(command)
 
 
 # --------------------------------------------------------------------------- #

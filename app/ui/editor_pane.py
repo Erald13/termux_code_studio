@@ -7,7 +7,7 @@ Extras used by other ui modules: undo(), redo(), close_file(), apply_settings().
 Layout (one vertical stack, nothing overlaps):
 
     [ gutter | CodeEditor (scrolls both ways) ]
-    [ helper bar: Tab { } ( ) [ ] " ' : git (scrolls) | arrows ]
+    [ helper bar: Tab { } ( ) [ ] " ' : (scrolls) | arrows ]
 
 How the pieces work
 * CodeEditor is a TextInput that renders each line through core.syntax_highlighter
@@ -407,7 +407,6 @@ class HelperBar(BoxLayout):
             ('" "', dp(46), lambda: pane.run(ed.insert_pair, '"', '"')),
             ("' '", dp(46), lambda: pane.run(ed.insert_pair, "'", "'")),
             (":", dp(38), lambda: pane.run(ed.type_text, ":")),
-            ("git", dp(48), pane.open_git),
         ]
         scroller = ScrollView(do_scroll_x=True, do_scroll_y=False, bar_width=0,
                               scroll_type=["content"])
@@ -539,9 +538,6 @@ class EditorPane(BoxLayout):
         """Helper-bar actions: ignored while no file is open."""
         if not self.input.disabled:
             fn(*args)
-
-    def open_git(self) -> None:
-        self.c.toggle_git()
 
     # ---- internals ----------------------------------------------------------------------
     def _notify(self) -> None:

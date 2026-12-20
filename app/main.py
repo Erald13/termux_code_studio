@@ -7,8 +7,8 @@ Crash handling (top of this file, stdlib only, runs before Kivy is imported):
   * a red banner is shown at the top of the screen with the error summary,
     expandable to the full traceback, with a Copy button.
 
-Layout: one vertical stack (banner / top bar / [drawer | editor] / git sheet /
-status bar). Nothing is overlaid - panels push and shrink their neighbours.
+Layout: one vertical stack (banner / top bar / [drawer | editor] / status bar).
+Nothing is overlaid - panels push and shrink their neighbours.
 On narrow screens the file drawer takes the whole body width instead of
 squeezing the editor.
 
@@ -18,13 +18,11 @@ Contract: each class is a Kivy widget constructed as  Cls(controller=app).
   file_drawer.FileDrawer refresh()
   editor_pane.EditorPane load(path, text), get_text(), mark_clean(),
                          attributes: file_path, is_dirty
-  git_sheet.GitSheet     (no required methods)
-Controller API: toggle_drawer, close_drawer, toggle_git, close_git, open_file,
-save_current, run_current, set_status, refresh_title, report_error.
+Controller API: toggle_drawer, close_drawer, open_file, save_current,
+set_status, refresh_title, report_error.
 Shared state: app.settings, app.editor and app.fm - the single FileManager used
 by the drawer (create / rename / delete) and by the app itself (open / save /
 reload), so open-document and dirty tracking can never diverge.
-core/termux_bridge.py may expose  run_file(path)  for the Run button.
 """
 from __future__ import annotations
 
@@ -354,8 +352,6 @@ class _FallbackTopBar(BoxLayout):
         self.title = _label("No file", font_size=sp(13), shorten=True, shorten_from="left")
         self.add_widget(self.title)
         self.add_widget(_flat_button("Save", c.save_current, size_hint_x=None, width=dp(54)))
-        self.add_widget(_flat_button("Run", c.run_current, size_hint_x=None, width=dp(48)))
-        self.add_widget(_flat_button("Git", c.toggle_git, size_hint_x=None, width=dp(48)))
 
     def set_title(self, text: str) -> None:
         self.title.text = text
@@ -452,16 +448,6 @@ class _FallbackEditor(BoxLayout):
             self.c.refresh_title()
 
 
-class _FallbackGitSheet(BoxLayout):
-    def __init__(self, controller, **kw):
-        super().__init__(orientation="vertical", padding=dp(8), spacing=dp(6), **kw)
-        paint(self, SURFACE)
-        self.add_widget(_label("Git sheet - app/ui/git_sheet.py not provided yet.",
-                               color=MUTED, font_size=sp(12)))
-        self.add_widget(_flat_button("Close", controller.close_git,
-                                     size_hint_y=None, height=dp(40)))
-
-
 # --------------------------------------------------------------------------- #
 # Application
 # --------------------------------------------------------------------------- #
@@ -474,7 +460,6 @@ class TermuxCodeStudioApp(App):
         self.fm = FileManager(self.settings.workspace_root,
                               show_hidden=self.settings.show_hidden)
         self.drawer_open = False
-        self.git_open = False
         self._insets = (0, 0, 0, 0)
         self._pending_errors = []
         self._asked_all_files = False
@@ -539,11 +524,7 @@ class TermuxCodeStudioApp(App):
         self.body.add_widget(self.drawer_holder)
         self.body.add_widget(self.editor_holder)
 
-        self.git_holder = BoxLayout(size_hint=(1, None), height=0, opacity=0, disabled=True)
-        self.git_sheet = self._make("git_sheet", "GitSheet", _FallbackGitSheet)
-        self.git_holder.add_widget(self.git_sheet)
         self.content.add_widget(self.body)
-        self.content.add_widget(self.git_holder)
         root.add_widget(self.content)
 
         self.status = _label("Ready", size_hint_y=None, height=dp(24), font_size=sp(11),
@@ -560,7 +541,7 @@ class TermuxCodeStudioApp(App):
     # ---- responsive layout (no overlap: everything lives in one stack) ------
     def _apply_layout(self, *_):
         r = self.root_layout
-        if r is None or not hasattr(self, "git_holder"):
+        if r is None or not hasattr(self, "status"):
             return
         pl, pt, pr, pb = r.padding
         inner_w = max(r.width - pl - pr, 1)
@@ -569,9 +550,6 @@ class TermuxCodeStudioApp(App):
         self.drawer_holder.width = dw
         _set_visible(self.drawer_holder, dw > 0)
         _set_visible(self.editor_holder, not (self.drawer_open and compact))
-        gh = max(dp(180), self.content.height * 0.45) if self.git_open else 0
-        self.git_holder.height = gh
-        _set_visible(self.git_holder, gh > 0)
         self.banner.relayout()
 
     def _on_window_size(self, *_):
@@ -596,15 +574,6 @@ class TermuxCodeStudioApp(App):
     def close_drawer(self):
         if self.drawer_open:
             self.drawer_open = False
-            self._apply_layout()
-
-    def toggle_git(self):
-        self.git_open = not self.git_open
-        self._apply_layout()
-
-    def close_git(self):
-        if self.git_open:
-            self.git_open = False
             self._apply_layout()
 
     def set_status(self, text: str):
@@ -723,33 +692,6 @@ class TermuxCodeStudioApp(App):
         self.refresh_title()
         self.set_status(f"Reloaded {name} (changed on disk)")
 
-    def run_current(self):
-        path = getattr(self.editor, "file_path", None)
-        if not path:
-            self.set_status("Open a file to run")
-            return
-        if not self.save_current(silent=True):
-            self.set_status("Not running: " + (self._save_error or "could not save the file"))
-            return
-        try:
-            bridge = importlib.import_module("app.core.termux_bridge")
-        except ModuleNotFoundError:
-            self.set_status("core/termux_bridge.py not available yet")
-            return
-        fn = getattr(bridge, "run_file", None)
-        if fn is None:
-            self.set_status("termux_bridge.run_file(path) not implemented yet")
-            return
-        try:
-            result = fn(path)
-            message = getattr(result, "message", None)
-            if message and not getattr(result, "ok", True):
-                self.show_crash(message)  # banner doubles as an error display
-            else:
-                self.set_status((message or f"Sent to Termux: {os.path.basename(path)}").splitlines()[0])
-        except Exception:
-            self.show_crash(log_exception(*sys.exc_info(), "termux_bridge.run_file"))
-
     # ---- Android permissions ---------------------------------------------
     def _request_permissions(self):
         if not IS_ANDROID:
@@ -853,9 +795,7 @@ class TermuxCodeStudioApp(App):
 
     def _on_key(self, window, key, *args):
         if key == 27:  # Android back / Esc
-            if self.git_open:
-                self.close_git()
-            elif self.drawer_open:
+            if self.drawer_open:
                 self.close_drawer()
             else:
                 self.save_current(silent=True)

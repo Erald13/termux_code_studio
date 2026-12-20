@@ -1,10 +1,11 @@
 # Termux Code Studio
 
 A small Kivy code editor for Android. It edits files in a shared workspace
-(`/storage/emulated/0/TermuxCodeStudio`) and hands anything that needs a shell
-(running a script, Git) to Termux.
+(`/storage/emulated/0/TermuxCodeStudio`).
 
 ## 1. Let Termux accept commands from this app
+
+*Only needed if you add Termux integration back; the editor itself no longer calls Termux.*
 
 Install Termux from **F-Droid** or its **GitHub releases** (the Google Play build
 is outdated and has no `RUN_COMMAND` support), then run inside Termux:

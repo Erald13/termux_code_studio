@@ -1,13 +1,13 @@
 """Compact single-row header.
 
-    [Files] (dot) filename ............ [Undo] [Redo] [Save] [Run] [Git]
+    [Files] (dot) filename ............ [Undo] [Redo] [Save]
 
 Contract (main.py): TopBar(controller=app), set_title(text). main passes the
 file name with a trailing " *" when the buffer is dirty; the bar turns that
 into the orange dot and highlights Save.
 
-Controller calls used: toggle_drawer, save_current, run_current, toggle_git,
-set_status, plus editor.undo()/redo() when the editor provides them.
+Controller calls used: toggle_drawer, save_current, set_status, plus
+editor.undo()/redo() when the editor provides them.
 """
 from __future__ import annotations
 
@@ -41,16 +41,14 @@ class TopBar(BoxLayout):
                              shorten=True, shorten_from="center")
         self.add_widget(self.title)
 
-        self.btn_undo = button("Undo", lambda: self._editor_call("undo"), dp(42))
-        self.btn_redo = button("Redo", lambda: self._editor_call("redo"), dp(42))
-        self.btn_save = button("Save", self._on_save, dp(46))
-        self.btn_run = button("Run", self._on_run, dp(38))
-        self.btn_git = button("Git", self._on_git, dp(38))
-        for btn in (self.btn_undo, self.btn_redo, self.btn_save, self.btn_run, self.btn_git):
+        self.btn_undo = button("Undo", lambda: self._editor_call("undo"), dp(46))
+        self.btn_redo = button("Redo", lambda: self._editor_call("redo"), dp(46))
+        self.btn_save = button("Save", self._on_save, dp(50))
+        for btn in (self.btn_undo, self.btn_redo, self.btn_save):
             self.add_widget(btn)
 
-        # Drawer / git sheet can be closed from elsewhere (Back key, open_file),
-        # so mirror their state a few times per second instead of assuming it.
+        # The drawer can be closed from elsewhere (Back key, open_file),
+        # so mirror its state a few times per second instead of assuming it.
         self._poll = Clock.schedule_interval(self._sync, 0.25)
 
     # ---- public (called by main.py) -------------------------------------
@@ -65,15 +63,8 @@ class TopBar(BoxLayout):
         self.c.toggle_drawer()
         self._sync()
 
-    def _on_git(self) -> None:
-        self.c.toggle_git()
-        self._sync()
-
     def _on_save(self) -> None:
         self.c.save_current()
-
-    def _on_run(self) -> None:
-        self.c.run_current()
 
     def _editor_call(self, name: str) -> None:
         fn = getattr(getattr(self.c, "editor", None), name, None)
@@ -84,4 +75,3 @@ class TopBar(BoxLayout):
 
     def _sync(self, *_) -> None:
         self.btn_files.set_active(bool(getattr(self.c, "drawer_open", False)))
-        self.btn_git.set_active(bool(getattr(self.c, "git_open", False)))
