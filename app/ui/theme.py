@@ -296,4 +296,4 @@ def text_input(hint: str = "", multiline: bool = False, **kw) -> TextInput:
     kw.setdefault("height", M.INPUT_H)
     return TextInput(hint_text=hint, multiline=multiline,
                      background_normal="", background_active="",
-                     background_disabled_normal="", background_disabled_active="", **kw)
+                     background_disabled_normal="", **kw)

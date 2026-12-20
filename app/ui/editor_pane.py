@@ -445,7 +445,7 @@ class EditorPane(BoxLayout):
             font_name=T.mono_font(), font_size=sp(s.font_size_sp), do_wrap=bool(s.wrap_lines),
             multiline=True, disabled=True, tab_width=4, padding=[pad, pad, pad, pad],
             background_normal="", background_active="",
-            background_disabled_normal="", background_disabled_active="",
+            background_disabled_normal="",
             background_color=T.EDITOR_BG, foreground_color=T.WHITE, cursor_color=T.CURSOR,
             cursor_width=dp(2), selection_color=T.SELECTION,
             hint_text="Open a file from the drawer", hint_text_color=T.MUTED)
