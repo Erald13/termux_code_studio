@@ -481,6 +481,7 @@ class TermuxCodeStudioApp(App):
         self._events = []
         self._blocked_path = None   # autosave paused: file changed on disk
         self._confirm_path = None   # explicit Save hit a conflict; next Save overwrites
+        self._save_error = ""       # why the last save_current() failed
         self.root_layout = None
         ExceptionManager.add_handler(_KivyCrashHandler(self))
         _crash_listeners.append(
@@ -663,10 +664,12 @@ class TermuxCodeStudioApp(App):
             if not silent:
                 self.set_status("No file open")
             return False
+        self._save_error = ""
         dirty = getattr(ed, "is_dirty", False)
         if silent and not dirty:
             return True
         if silent and self._blocked_path == path:
+            self._save_error = f"{os.path.basename(path)} changed on disk; tap Save to resolve"
             return False  # autosave stays paused until the user resolves the conflict
         name = os.path.basename(path)
         force = (not silent) and self._confirm_path == path
@@ -674,6 +677,7 @@ class TermuxCodeStudioApp(App):
             self.fm.update_buffer(path, ed.get_text())
             self.fm.save_document(path, force=force)
         except ExternalModificationError:
+            self._save_error = f"{name} changed on disk"
             if silent:
                 if self._blocked_path != path:
                     self.set_status(f"{name} changed on disk; autosave paused")
@@ -683,6 +687,7 @@ class TermuxCodeStudioApp(App):
                 self.set_status(f"{name} changed on disk. Tap Save again to overwrite it")
             return False
         except (FileManagerError, OSError) as exc:
+            self._save_error = f"{type(exc).__name__}: {exc}"
             self.set_status(f"Save failed: {exc}")
             log_exception(type(exc), exc, exc.__traceback__, f"save {path}")
             return False
@@ -724,7 +729,7 @@ class TermuxCodeStudioApp(App):
             self.set_status("Open a file to run")
             return
         if not self.save_current(silent=True):
-            self.set_status("Could not save the file; not running it")
+            self.set_status("Not running: " + (self._save_error or "could not save the file"))
             return
         try:
             bridge = importlib.import_module("app.core.termux_bridge")

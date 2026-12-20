@@ -31,6 +31,7 @@ from typing import Dict, List, Optional, Tuple
 from kivy.cache import Cache
 from kivy.clock import Clock
 from kivy.core.text import Label as CoreLabel
+from kivy.core.text.markup import MarkupLabel
 from kivy.graphics import Color, Rectangle, ScissorPop, ScissorPush, Triangle
 from kivy.graphics.texture import Texture
 from kivy.metrics import dp, sp
@@ -187,7 +188,7 @@ class CodeEditor(TextInput):
             if not text:
                 texture = Texture.create(size=(1, 1))
             else:
-                label = CoreLabel(text=markup, **kw)
+                label = MarkupLabel(text=markup, **kw)  # CoreLabel would print the tags
                 label.refresh()
                 texture = label.texture
             Cache.append("textinput.label", cid, texture)

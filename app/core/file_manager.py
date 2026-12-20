@@ -424,9 +424,21 @@ class FileManager:
             if doc is None:
                 return False
             try:
-                return os.stat(real).st_mtime_ns != doc.mtime_ns
+                st = os.stat(real)
             except OSError:
                 return True
+            if st.st_mtime_ns == doc.mtime_ns:
+                return False
+            # The timestamp differs, but some filesystems (Android shared storage)
+            # change it without the content changing: identical content is no conflict.
+            try:
+                text, bom, _ = self._read_file(real)
+            except (OSError, FileManagerError):
+                return True
+            if text == doc.saved_text and bom == doc.bom:
+                doc.mtime_ns = st.st_mtime_ns
+                return False
+            return True
 
     def save_document(self, path: str, force: bool = False) -> str:
         real = self.resolve(path)

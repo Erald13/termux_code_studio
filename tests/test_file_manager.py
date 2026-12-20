@@ -262,6 +262,18 @@ def test_save_refuses_to_overwrite_external_change(fm, root):
     assert not fm.changed_on_disk("a.txt") and not fm.is_dirty("a.txt")
 
 
+def test_touched_but_identical_file_is_not_a_conflict(fm, root):
+    p = root / "a.txt"
+    fm.create_file("a.txt", "orig")
+    fm.open_document("a.txt")
+    fm.update_buffer("a.txt", "mine")
+    st = os.stat(p)
+    os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))  # timestamp only
+    assert not fm.changed_on_disk("a.txt")
+    fm.save_document("a.txt")  # no force needed
+    assert p.read_text() == "mine"
+
+
 def test_changed_on_disk_when_deleted_and_for_unopened(fm, root):
     fm.create_file("a.txt", "x")
     assert fm.changed_on_disk("a.txt") is False  # not open
