@@ -73,6 +73,22 @@ jobs:
           sed -i 's|^#android.extra_manifest_xml.*|android.extra_manifest_xml = ./.ci/queries.xml|' buildozer.spec
           grep -n "extra_manifest_xml" buildozer.spec
 
+      - name: Pre-install Android SDK build-tools
+        # Buildozer otherwise picks the newest build-tools it can list (a release
+        # candidate, 38.0.0rc2) which its bundled sdkmanager cannot install, so
+        # aidl is never found. Seed the SDK folder it uses with a stable version.
+        run: |
+          SDK="$HOME/.buildozer/android/platform/android-sdk"
+          if [ ! -x "$SDK/tools/bin/sdkmanager" ]; then
+            mkdir -p "$SDK"
+            curl -fsSL -o "$RUNNER_TEMP/cmdtools.zip" \
+              https://dl.google.com/android/repository/commandlinetools-linux-6514223_latest.zip
+            unzip -q "$RUNNER_TEMP/cmdtools.zip" -d "$SDK"
+          fi
+          yes | "$SDK/tools/bin/sdkmanager" --sdk_root="$SDK" --licenses > /dev/null || true
+          "$SDK/tools/bin/sdkmanager" --sdk_root="$SDK" "platform-tools" "build-tools;35.0.0" "platforms;android-35"
+          ls "$SDK/build-tools"
+
       - name: Build APK
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
