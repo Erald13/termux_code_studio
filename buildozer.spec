@@ -26,7 +26,7 @@ fullscreen = 0
 # ---- Android target ---------------------------------------------------------
 android.api = 35
 android.minapi = 26
-android.ndk = 25b
+android.ndk = 28c
 android.ndk_api = 26
 android.archs = arm64-v8a
 android.accept_sdk_license = True
