@@ -6,6 +6,7 @@ Contract (main.py): FileDrawer(controller=app), refresh().
 * Tap a file: controller.open_file(path) (main closes the drawer afterwards).
 * "..." on a row: Rename, Delete, + File here, + Folder here.
 * Header: + File / + Folder (created in the target folder), Reload.
+* "Open folder": browse the phone and make any folder the workspace (saved in settings).
 
 All file operations go through core.file_manager.FileManager, so nothing can
 escape the workspace root. Prompts and confirmations are shown in an in-flow
@@ -94,6 +95,8 @@ class FileDrawer(BoxLayout):
             self.fm = FileManager(s.workspace_root, show_hidden=s.show_hidden)
         self.expanded = set()
         self.target_dir: Optional[str] = None
+        self.picking = False       # folder-picker mode (choose a new workspace)
+        self.pick_dir = ""
         T.paint(self, T.SURFACE)
         T.edge(self, T.BORDER, "right")
 
@@ -110,6 +113,17 @@ class FileDrawer(BoxLayout):
                                      width=dp(56), font_size=small))
         T.edge(head, T.BORDER, "bottom")
         self.add_widget(head)
+
+        # ---- workspace folder row ------------------------------------------------
+        root_row = BoxLayout(size_hint_y=None, height=dp(36), padding=(dp(10), dp(2), dp(4), dp(2)),
+                             spacing=dp(4))
+        self.root_lbl = T.label("", font_name=T.mono_font(), font_size=T.M.FONT_SMALL,
+                                color=T.MUTED, shorten=True, shorten_from="left")
+        root_row.add_widget(self.root_lbl)
+        self.open_btn = T.FlatButton("Open folder", self._toggle_pick, size_hint_x=None,
+                                     width=dp(108), font_size=T.M.FONT_SMALL)
+        root_row.add_widget(self.open_btn)
+        self.add_widget(root_row)
 
         # ---- target / hidden toggle -------------------------------------------
         trow = BoxLayout(size_hint_y=None, height=dp(30), padding=(dp(10), 0, dp(4), 0), spacing=dp(4))
@@ -154,8 +168,14 @@ class FileDrawer(BoxLayout):
         return "/" if rel == "." else rel + "/"
 
     def _update_header(self) -> None:
-        self.title.text = os.path.basename(self.fm.root) or self.fm.root
-        self.target_lbl.text = "new items in " + self._rel_label(self._target())
+        self.root_lbl.text = self.fm.root
+        self.open_btn.text = "Cancel" if self.picking else "Open folder"
+        if self.picking:
+            self.title.text = "Choose folder"
+            self.target_lbl.text = "tap a folder to enter it"
+        else:
+            self.title.text = os.path.basename(self.fm.root) or self.fm.root
+            self.target_lbl.text = "new items in " + self._rel_label(self._target())
         self.hidden_btn.text = "Hidden: " + ("on" if self.fm.show_hidden else "off")
 
     def _toggle_hidden(self) -> None:
@@ -179,6 +199,9 @@ class FileDrawer(BoxLayout):
         self.fm.show_hidden = s.show_hidden
         self._update_header()
         self.grid.clear_widgets()
+        if self.picking:
+            self._refresh_picker()
+            return
         if not os.path.isdir(root):
             self.grid.add_widget(self._info(f"Workspace folder not found:\n{root}", 0, dp(64)))
             return
@@ -225,6 +248,133 @@ class FileDrawer(BoxLayout):
             self.refresh()
         else:
             self.c.open_file(e.path)
+
+    # ---- folder picker (choose any folder on the phone as the workspace) ----------------
+    def _toggle_pick(self) -> None:
+        if self.picking:
+            self._cancel_pick()
+        else:
+            self._start_pick()
+
+    def _start_pick(self) -> None:
+        self._close_panel()
+        start = self.fm.root
+        while start and not os.path.isdir(start) and os.path.dirname(start) != start:
+            start = os.path.dirname(start)
+        self.pick_dir = start or os.path.sep
+        self.picking = True
+        self.refresh()
+
+    def _cancel_pick(self) -> None:
+        self.picking = False
+        self.refresh()
+
+    @staticmethod
+    def _shortcuts():
+        base = "/storage/emulated/0"
+        candidates = [("Phone storage", base), ("Download", base + "/Download"),
+                      ("Documents", base + "/Documents"),
+                      ("Workspace", cfg.default_workspace_root())]
+        if not cfg.IS_ANDROID:
+            candidates.append(("Home", os.path.expanduser("~")))
+        seen, out = set(), []
+        for label, path in candidates:
+            if os.path.isdir(path) and path not in seen:
+                seen.add(path)
+                out.append((label, path))
+        return out
+
+    def _refresh_picker(self) -> None:
+        d = self.pick_dir
+        grid = self.grid
+        grid.add_widget(T.label(d, font_name=T.mono_font(), font_size=sp(12), size_hint_y=None,
+                                height=dp(30), shorten=True, shorten_from="left",
+                                padding=[dp(10), 0]))
+        actions = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6),
+                            padding=(dp(8), dp(2)))
+        actions.add_widget(T.FlatButton("Use this folder", lambda: self._use_folder(d), kind="accent"))
+        actions.add_widget(T.FlatButton("Cancel", self._cancel_pick))
+        grid.add_widget(actions)
+
+        shortcuts = self._shortcuts()
+        if shortcuts:
+            rows = (len(shortcuts) + 1) // 2
+            quick = GridLayout(cols=2, size_hint_y=None, spacing=dp(4), padding=(dp(8), dp(2)),
+                               height=rows * dp(38) + (rows - 1) * dp(4) + dp(4))
+            for label, path in shortcuts:
+                quick.add_widget(T.FlatButton(label, (lambda p=path: self._pick_enter(p)),
+                                              font_size=sp(12)))
+            grid.add_widget(quick)
+
+        parent = os.path.dirname(d)
+        if parent and parent != d:
+            grid.add_widget(self._pick_row(".. (up)", parent, muted=True))
+        try:
+            names = []
+            with os.scandir(d) as it:
+                for e in it:
+                    if e.name.startswith(".") and not self.c.settings.show_hidden:
+                        continue
+                    try:
+                        if e.is_dir():
+                            names.append((e.name, e.path))
+                    except OSError:
+                        continue
+        except OSError as exc:
+            grid.add_widget(self._info(
+                f"Cannot read this folder: {exc}\nTurn on 'All files access' for this app.", 0, dp(64)))
+            return
+        names.sort(key=lambda x: x[0].lower())
+        if not names:
+            grid.add_widget(self._info("No subfolders here. Tap 'Use this folder' to pick it.", 0, dp(40)))
+        for name, path in names[:self.MAX_ROWS_PER_DIR]:
+            grid.add_widget(self._pick_row(name + "/", path))
+        if len(names) > self.MAX_ROWS_PER_DIR:
+            grid.add_widget(self._info(f"... {len(names) - self.MAX_ROWS_PER_DIR} more not shown", 0))
+
+    def _pick_row(self, text: str, path: str, muted: bool = False):
+        return T.FlatButton(text, (lambda p=path: self._pick_enter(p)), kind="ghost", left=True,
+                            size_hint_y=None, height=T.M.ROW_H,
+                            fg=T.MUTED if muted else T.syntax_color("function"))
+
+    def _pick_enter(self, path: str) -> None:
+        self.pick_dir = path
+        self.refresh()
+        self.scroll.scroll_y = 1
+
+    def _use_folder(self, path: str) -> None:
+        new = os.path.realpath(path)
+        if not os.path.isdir(new):
+            self.c.set_status(f"Not a folder: {path}")
+            return
+        if new == self.fm.root:
+            self._cancel_pick()
+            return
+        ed = self._editor()
+        if ed is not None and getattr(ed, "is_dirty", False) and not self.c.save_current(silent=True):
+            self.c.set_status("Save your changes before switching folders")
+            return
+        try:
+            self.fm.set_root(new)
+        except FileManagerError as exc:
+            self.c.set_status(str(exc))
+            return
+        if ed is not None and getattr(ed, "file_path", None):
+            close = getattr(ed, "close_file", None)
+            if callable(close):
+                close()
+            self.c.refresh_title()
+        clear = getattr(self.c, "_clear_conflict", None)
+        if callable(clear):
+            clear()
+        s = self.c.settings
+        s.workspace_root = new
+        s.save()
+        self.expanded.clear()
+        self.target_dir = None
+        self.picking = False
+        self.refresh()
+        self.c.set_status(f"Workspace: {new}")
 
     # ---- bottom panel ---------------------------------------------------------------
     def _fit_panel(self, *_) -> None:

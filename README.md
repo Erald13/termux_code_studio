@@ -42,6 +42,14 @@ the clipboard and opening Termux, so you can paste it yourself.
   ls ~/storage/shared/TermuxCodeStudio
   ```
 
+## Opening files outside the workspace
+
+The editor only touches files inside the current workspace folder. To work on
+files elsewhere on the phone, open the drawer (**Files**) and tap **Open folder**.
+Browse to the folder (shortcuts: Phone storage, Download, Documents), then tap
+**Use this folder**. The choice is remembered. This needs **All files access**
+(section 2); Android hides `Android/data` and `Android/obb` even then.
+
 ## 3. Build the APK with GitHub Actions and sideload it on the vivo Y27
 
 **Build**
