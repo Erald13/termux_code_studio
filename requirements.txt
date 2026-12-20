@@ -1,0 +1,12 @@
+# --- Runtime (desktop dev). On Android these come from buildozer.spec `requirements`.
+kivy==2.3.1
+pygments>=2.17,<3
+
+# `pyjnius` and `android` are provided by python-for-android on the device.
+# Only install pyjnius on desktop if you want to experiment with the bridge:
+# pyjnius>=1.6.1
+
+# --- Dev / CI tooling
+buildozer>=1.5.0
+cython<3
+pytest>=8,<9
