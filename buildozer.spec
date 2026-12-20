@@ -6,6 +6,15 @@ package.name = termuxcodestudio
 package.domain = org.tcs
 version = 0.1.0
 
+# ---- Branding ---------------------------------------------------------------
+# Paths are relative to this file. The adaptive pair is used on Android 8+,
+# icon.filename on older versions. The presplash is shown while Python loads.
+icon.filename = branding/icon.png
+icon.adaptive_foreground.filename = branding/icon_foreground.png
+icon.adaptive_background.filename = branding/icon_background.png
+presplash.filename = branding/presplash.png
+presplash.color = #000000
+
 # ---- Sources ----------------------------------------------------------------
 # The `app/` folder itself is the packaged source root (it contains main.py,
 # which python-for-android requires at the root). app/main.py re-creates the
