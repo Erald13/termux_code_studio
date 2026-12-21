@@ -10,6 +10,7 @@ from collections import deque
 
 from android.runnable import run_on_ui_thread
 from jnius import PythonJavaClass, autoclass, java_method
+from jnius import cast
 from kivy.clock import Clock
 
 _KEYCODE_BACK = 4
@@ -151,7 +152,10 @@ class AndroidWebView:
             view.clearFocus()
             view.setVisibility(_GONE)
             # give keyboard and Back key events back to Kivy
-            root = self.activity.findViewById(autoclass("android.R$id").content)
+            # pyjnius types these as View / ViewParent, so cast before using
+            # ViewGroup methods
+            root = cast("android.view.ViewGroup",
+                        self.activity.findViewById(autoclass("android.R$id").content))
             root.getChildAt(0).requestFocus()
         self._with_view(apply)
 
@@ -182,7 +186,7 @@ class AndroidWebView:
 
     def destroy(self):
         def apply(view):
-            view.getParent().removeView(view)
+            cast("android.view.ViewGroup", view.getParent()).removeView(view)
             view.destroy()
             self.view = None
         self._with_view(apply)
