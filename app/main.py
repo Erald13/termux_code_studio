@@ -795,7 +795,9 @@ class TermuxCodeStudioApp(App):
 
     def _on_key(self, window, key, *args):
         if key == 27:  # Android back / Esc
-            if self.drawer_open:
+            if getattr(self.editor, "find_is_open", False):
+                self.editor.close_find()
+            elif self.drawer_open:
                 self.close_drawer()
             else:
                 self.save_current(silent=True)

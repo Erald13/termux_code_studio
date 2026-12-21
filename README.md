@@ -78,6 +78,20 @@ installable, unless the repository secrets `ANDROID_KEYSTORE_BASE64`,
 
 The APK is built for `arm64-v8a` only, which is what the Y27 uses.
 
+## Find and replace
+
+Tap **Find** in the top bar (or select a word first to search for it).
+
+- **Aa** matches case, **Word** matches whole words only, **.\*** treats the text as
+  a regular expression (Python `re` syntax; use `\1` or `\g<name>` in the
+  replacement to reuse groups, `\n` for a new line).
+- Typing jumps to the first match from the cursor; **Next / Prev** wrap around.
+  The counter shows `current/total`.
+- **Replace** changes the selected match and moves to the next one (if no match is
+  selected yet it just jumps to one). **All** replaces every match in the file.
+- Both go through the editor's normal undo, so **Undo** reverts them. The Back key
+  closes the bar.
+
 ## Development
 
 ```sh

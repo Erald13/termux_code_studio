@@ -1,13 +1,13 @@
 """Compact single-row header.
 
-    [Files] (dot) filename ............ [Undo] [Redo] [Save]
+    [Files] (dot) filename ......... [Find] [Undo] [Redo] [Save]
 
 Contract (main.py): TopBar(controller=app), set_title(text). main passes the
 file name with a trailing " *" when the buffer is dirty; the bar turns that
 into the orange dot and highlights Save.
 
 Controller calls used: toggle_drawer, save_current, set_status, plus
-editor.undo()/redo() when the editor provides them.
+editor.undo()/redo()/toggle_find() when the editor provides them.
 """
 from __future__ import annotations
 
@@ -41,10 +41,11 @@ class TopBar(BoxLayout):
                              shorten=True, shorten_from="center")
         self.add_widget(self.title)
 
+        self.btn_find = button("Find", lambda: self._editor_call("toggle_find"), dp(44))
         self.btn_undo = button("Undo", lambda: self._editor_call("undo"), dp(46))
         self.btn_redo = button("Redo", lambda: self._editor_call("redo"), dp(46))
         self.btn_save = button("Save", self._on_save, dp(50))
-        for btn in (self.btn_undo, self.btn_redo, self.btn_save):
+        for btn in (self.btn_find, self.btn_undo, self.btn_redo, self.btn_save):
             self.add_widget(btn)
 
         # The drawer can be closed from elsewhere (Back key, open_file),
@@ -71,7 +72,8 @@ class TopBar(BoxLayout):
         if callable(fn):
             fn()
         else:
-            self.c.set_status(f"{name.capitalize()} is not available in this editor")
+            self.c.set_status("That action is not available in this editor")
 
     def _sync(self, *_) -> None:
         self.btn_files.set_active(bool(getattr(self.c, "drawer_open", False)))
+        self.btn_find.set_active(bool(getattr(getattr(self.c, "editor", None), "find_is_open", False)))

@@ -2,10 +2,12 @@
 
 Contract (main.py): EditorPane(controller=app)
     load(path, text), get_text(), mark_clean(), file_path, is_dirty
-Extras used by other ui modules: undo(), redo(), close_file(), apply_settings().
+Extras used by other ui modules: undo(), redo(), close_file(), apply_settings(),
+open_find(), close_find(), toggle_find(), find_is_open.
 
 Layout (one vertical stack, nothing overlaps):
 
+    [ find / replace bar (hidden until Find is tapped) ]
     [ gutter | CodeEditor (scrolls both ways) ]
     [ helper bar: Tab { } ( ) [ ] " ' : (scrolls) | arrows ]
 
@@ -43,6 +45,7 @@ from kivy.uix.widget import Widget
 
 from app.core import syntax_highlighter as hl
 from app.ui import theme as T
+from app.ui.find_bar import FindBar
 
 LONG_LINE = 240          # longer lines are drawn without highlighting
 PRIME_MAX_CHARS = 150_000  # highlight synchronously on load below this size
@@ -456,6 +459,9 @@ class EditorPane(BoxLayout):
                 setattr(self.input, name, value)
         self.input.bind(text=self._on_text)
 
+        self.find_bar = FindBar(self)
+        self.add_widget(self.find_bar)
+
         row = BoxLayout(orientation="horizontal")
         self.gutter = Gutter(self.input)
         row.add_widget(self.gutter)
@@ -497,6 +503,7 @@ class EditorPane(BoxLayout):
         if not primed:
             ed.schedule_highlight(0.05)
         self.gutter.request()
+        self.find_bar.on_file_changed()
 
     def get_text(self) -> str:
         text = self.input.text
@@ -527,12 +534,38 @@ class EditorPane(BoxLayout):
         self.is_dirty = False
         self.language = None
         self._eol = "\n"
+        self.find_bar.close(refocus=False)
         self._notify()
 
     def apply_settings(self) -> None:
         s = self.c.settings
         self.input.font_size = sp(s.font_size_sp)
         self.input.do_wrap = bool(s.wrap_lines)
+
+    # ---- find / replace ------------------------------------------------------------------
+    @property
+    def find_is_open(self) -> bool:
+        return self.find_bar.is_open
+
+    def open_find(self) -> None:
+        if self.input.disabled:
+            setter = getattr(self.c, "set_status", None)
+            if callable(setter):
+                setter("Open a file first")
+            return
+        seed = self.input.selection_text
+        if not seed or "\n" in seed or len(seed) > 200:
+            seed = None   # only a short one-line selection becomes the search text
+        self.find_bar.open(seed)
+
+    def close_find(self) -> None:
+        self.find_bar.close()
+
+    def toggle_find(self) -> None:
+        if self.find_bar.is_open:
+            self.close_find()
+        else:
+            self.open_find()
 
     def run(self, fn, *args) -> None:
         """Helper-bar actions: ignored while no file is open."""
