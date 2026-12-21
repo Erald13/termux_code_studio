@@ -4,7 +4,8 @@
     [ replace ............. ] [Prev] [Next] [Replace] [All]
 
 Contract: FindBar(pane); open(seed=None), close(refocus=True), is_open,
-on_file_changed(). All matching logic is in core/search.py.
+on_file_changed(). The bar is added to / removed from the pane's layout by
+open() / close(); it is never present (not even at zero height) while closed. All matching logic is in core/search.py.
 
 How it works with Kivy's TextInput
 * The current match is shown as the editor's *selection*. select_text() draws it
@@ -34,8 +35,9 @@ class FindBar(BoxLayout):
     GAP = dp(3)
 
     def __init__(self, pane, **kw):
-        super().__init__(orientation="vertical", size_hint_y=None, height=0, opacity=0,
-                         disabled=True, padding=(dp(4), dp(3)), spacing=self.GAP, **kw)
+        super().__init__(orientation="vertical", size_hint_y=None,
+                         height=2 * self.ROW_H + self.GAP + 2 * dp(3),
+                         padding=(dp(4), dp(3)), spacing=self.GAP, **kw)
         self.pane = pane
         self.is_open = False
         self._debounce = None
@@ -85,8 +87,11 @@ class FindBar(BoxLayout):
     def open(self, seed: Optional[str] = None) -> None:
         sel = self._selection(self.pane.input) if seed else None
         self.is_open = True
-        self.height = 2 * self.ROW_H + self.GAP + 2 * dp(3)
-        T.set_visible(self, True)
+        # The bar is only part of the widget tree while it is open. (A zero-height
+        # bar would still hold its fixed-height rows; they would stick out over the
+        # top bar, invisible but swallowing every touch there.)
+        if self.parent is None:
+            self.pane.add_widget(self, index=len(self.pane.children))   # first child = top
         if seed:
             self.find_in.text = seed
         # Giving the find field the keyboard makes Kivy drop the editor's selection,
@@ -114,8 +119,8 @@ class FindBar(BoxLayout):
             self._debounce = None
         self.find_in.focus = False
         self.repl_in.focus = False
-        self.height = 0
-        T.set_visible(self, False)
+        if self.parent is not None:
+            self.pane.remove_widget(self)
         ed = self.pane.input
         ed.cancel_selection()
         if refocus and not ed.disabled:

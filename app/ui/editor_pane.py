@@ -459,8 +459,7 @@ class EditorPane(BoxLayout):
                 setattr(self.input, name, value)
         self.input.bind(text=self._on_text)
 
-        self.find_bar = FindBar(self)
-        self.add_widget(self.find_bar)
+        self.find_bar = FindBar(self)   # joins this pane only while open (see FindBar)
 
         row = BoxLayout(orientation="horizontal")
         self.gutter = Gutter(self.input)
