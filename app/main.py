@@ -451,7 +451,7 @@ class _FallbackEditor(BoxLayout):
 class _FallbackBrowser(BoxLayout):
     def __init__(self, controller, **kw):
         super().__init__(**kw)
-        self.add_widget(_label("The browser could not be loaded.", halign="center"))
+        self.add_widget(_label("This tab could not be loaded.", halign="center"))
 
 
 # --------------------------------------------------------------------------- #
@@ -522,7 +522,7 @@ class TermuxCodeStudioApp(App):
         paint(tabs, SURFACE)
         self.tab_buttons = {}
         for key, text in (("editor", "Editor"), ("browser1", "Browser 1"),
-                          ("browser2", "Browser 2")):
+                          ("browser2", "Browser 2"), ("terminal", "Terminal")):
             self.tab_buttons[key] = _flat_button(text, lambda k=key: self.show_tab(k))
             tabs.add_widget(self.tab_buttons[key])
         self.tab_buttons["editor"].background_color = ACCENT
@@ -549,6 +549,8 @@ class TermuxCodeStudioApp(App):
         self.editor_page.add_widget(self.content)
         for key in ("browser1", "browser2"):  # each has its own page and history
             self.browsers[key] = self._make("browser_pane", "BrowserPane", _FallbackBrowser)
+        # the terminal is a web page too, with the same show/hide/destroy methods
+        self.browsers["terminal"] = self._make("terminal_pane", "TerminalPane", _FallbackBrowser)
         self.pages.add_widget(self.editor_page)
         root.add_widget(self.pages)
 

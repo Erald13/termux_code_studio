@@ -3,11 +3,11 @@
 A small Kivy code editor for Android with a built-in web browser. It edits files
 in a shared workspace (`/storage/emulated/0/TermuxCodeStudio`).
 
-Switch between the **Editor**, **Browser 1** and **Browser 2** tabs at the top of the screen.
+Switch between the **Editor**, **Browser 1**, **Browser 2** and **Terminal** tabs at the top of the screen.
 
 ## 1. Let Termux accept commands from this app
 
-*Only needed if you add Termux integration back; the editor itself no longer calls Termux.*
+*Needed for the Terminal tab.*
 
 Install Termux from **F-Droid** or its **GitHub releases** (the Google Play build
 is outdated and has no `RUN_COMMAND` support), then run inside Termux:
@@ -31,7 +31,7 @@ the clipboard and opening Termux, so you can paste it yourself.
 - If you denied it: *Settings > Apps > Termux Code Studio > Permissions*, and
   enable **Run commands in Termux environment** (it may sit under
   *Additional / Other permissions*, depending on the Android skin).
-- The editor has no Run button at the moment, so nothing uses this permission yet.
+- The Terminal tab uses this permission to start its server.
 
 **Storage**
 - Android 11+ ignores the old read/write storage permissions. On first launch
@@ -124,6 +124,30 @@ reads during the build. Keep that file in the repository.
 | `app/ui/browser_pane.py` | Address bar and tab behaviour |
 | `app/core/android_webview.py` | Bridge to Android's WebView |
 | `app/core/web_address.py` | Turns typed text into a link or search |
+
+## Terminal
+
+The **Terminal** tab shows a real Termux shell, served by
+[ttyd](https://github.com/tsl0922/ttyd) running inside Termux. Install Termux
+first (section 1), then run this in Termux once:
+
+```sh
+pkg update && pkg install -y ttyd
+```
+
+In the app, open **Terminal** and tap **Start terminal**. If the permission is
+missing, the start command is copied instead: paste it into Termux, press Enter
+and come back.
+
+- **Ctrl** and **Alt** apply to the next key, then switch off.
+- **Update**, **Python**, **Git** and **Ubuntu** type a command; press Enter to run it.
+- **New session** reconnects with a fresh shell and ends the old one. Run `tmux`
+  (`pkg install tmux`) for work that must survive this.
+- For long installs, run `termux-wake-lock` and allow Termux to run in the
+  background in the phone's battery settings.
+
+The server listens on `127.0.0.1` only, under a random path stored in the app's
+private folder. It keeps running until you exit it from the Termux notification.
 
 ## Development
 

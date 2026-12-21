@@ -73,6 +73,21 @@ class _DownloadListener(PythonJavaClass):
             self.owner.report()
 
 
+class _JsResult(PythonJavaClass):
+    __javainterfaces__ = ["android/webkit/ValueCallback"]
+    __javacontext__ = "app"
+
+    def __init__(self):
+        super().__init__()
+        self.callback = None
+
+    @java_method("(Ljava/lang/Object;)V")
+    def onReceiveValue(self, value):
+        callback, text = self.callback, str(value)
+        if callback is not None:
+            Clock.schedule_once(lambda dt: callback(text), 0)
+
+
 class AndroidWebView:
     def __init__(self, on_state, on_exit, on_touch, on_error):
         self.on_state, self.on_exit = on_state, on_exit
@@ -81,6 +96,7 @@ class AndroidWebView:
         self.view = None
         self._bounds = None
         self._queue = deque()
+        self._js_result = _JsResult()
         self._drain = run_on_ui_thread(self._run_queue)
 
     def report(self):
@@ -173,6 +189,13 @@ class AndroidWebView:
 
     def stop(self):
         self._with_view(lambda v: v.stopLoading())
+
+    def run_js(self, script, callback):
+        """Evaluate `script` in the page; callback gets the JSON-encoded result."""
+        def run(view):
+            self._js_result.callback = callback
+            view.evaluateJavascript(script, self._js_result)
+        self._with_view(run)
 
     def clear_focus(self):
         self._with_view(lambda v: v.clearFocus())
