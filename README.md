@@ -1,7 +1,9 @@
 # Termux Code Studio
 
-A small Kivy code editor for Android. It edits files in a shared workspace
-(`/storage/emulated/0/TermuxCodeStudio`).
+A small Kivy code editor for Android with a built-in web browser. It edits files
+in a shared workspace (`/storage/emulated/0/TermuxCodeStudio`).
+
+Switch between the **Editor** and **Browser** tabs at the top of the screen.
 
 ## 1. Let Termux accept commands from this app
 
@@ -29,8 +31,7 @@ the clipboard and opening Termux, so you can paste it yourself.
 - If you denied it: *Settings > Apps > Termux Code Studio > Permissions*, and
   enable **Run commands in Termux environment** (it may sit under
   *Additional / Other permissions*, depending on the Android skin).
-- If Termux does not come to the front when you tap Run, also allow Termux
-  **Display over other apps**.
+- The editor has no Run button at the moment, so nothing uses this permission yet.
 
 **Storage**
 - Android 11+ ignores the old read/write storage permissions. On first launch
@@ -74,7 +75,7 @@ installable, unless the repository secrets `ANDROID_KEYSTORE_BASE64`,
 3. Accept any Play Protect or vivo security-scan prompt (**Install anyway** /
    **Continue**).
 4. Alternatively, from a computer with USB debugging on: `adb install -r termuxcodestudio-*-debug.apk`.
-5. Open the app, grant the permissions from section 2, and make sure section 1 is done.
+5. Open the app and grant the storage permission from section 2.
 
 The APK is built for `arm64-v8a` only, which is what the Y27 uses.
 
@@ -91,6 +92,36 @@ Tap **Find** in the top bar (or select a word first to search for it).
   selected yet it just jumps to one). **All** replaces every match in the file.
 - Both go through the editor's normal undo, so **Undo** reverts them. The Back key
   closes the bar.
+
+## Browser
+
+Tap **Browser**. The first page is Google.
+
+- Type an address or search words, then tap **Go** (or Enter). Anything that does
+  not look like an address is searched on Google.
+- **<** and **>** move through history. **Reload** turns into **Stop** while a page
+  loads.
+- The Android Back button goes to the previous page, or returns to the Editor
+  when there is none.
+- Switching to the Browser saves the open file first, so a server or page you are
+  testing sees your latest changes.
+- To view a local server running in Termux, enter its address, for example
+  `localhost:8000`. Local addresses use `http://` unless you type otherwise.
+
+Limits: one page at a time (no bookmarks or multiple browser tabs); no file
+uploads, camera or location access, fullscreen video or app links such as
+`intent:`. Downloads are handed to the phone's default browser. Some sites,
+including Google sign-in, may refuse embedded browsers.
+
+The browser uses Android's WebView, so it does not work in the desktop preview.
+Plain `http://` is enabled by `manifest/cleartext.xml`, which `buildozer.spec`
+reads during the build. Keep that file in the repository.
+
+| File | Purpose |
+|---|---|
+| `app/ui/browser_pane.py` | Address bar and tab behaviour |
+| `app/core/android_webview.py` | Bridge to Android's WebView |
+| `app/core/web_address.py` | Turns typed text into a link or search |
 
 ## Development
 
