@@ -3,7 +3,7 @@
 A small Kivy code editor for Android with a built-in web browser. It edits files
 in a shared workspace (`/storage/emulated/0/TermuxCodeStudio`).
 
-Switch between the **Editor** and **Browser** tabs at the top of the screen.
+Switch between the **Editor**, **Browser 1** and **Browser 2** tabs at the top of the screen.
 
 ## 1. Let Termux accept commands from this app
 
@@ -95,7 +95,9 @@ Tap **Find** in the top bar (or select a word first to search for it).
 
 ## Browser
 
-Tap **Browser**. The first page is Google.
+Tap **Browser 1** or **Browser 2**. Each starts on Google and keeps its own page
+and history while you switch tabs. They share cookies, so signing in to a site in
+one normally signs you in on the other.
 
 - Type an address or search words, then tap **Go** (or Enter). Anything that does
   not look like an address is searched on Google.
@@ -103,12 +105,12 @@ Tap **Browser**. The first page is Google.
   loads.
 - The Android Back button goes to the previous page, or returns to the Editor
   when there is none.
-- Switching to the Browser saves the open file first, so a server or page you are
+- Switching to a browser tab saves the open file first, so a server or page you are
   testing sees your latest changes.
 - To view a local server running in Termux, enter its address, for example
   `localhost:8000`. Local addresses use `http://` unless you type otherwise.
 
-Limits: one page at a time (no bookmarks or multiple browser tabs); no file
+Limits: two browser tabs, with no bookmarks or way to add more; no file
 uploads, camera or location access, fullscreen video or app links such as
 `intent:`. Downloads are handed to the phone's default browser. Some sites,
 including Google sign-in, may refuse embedded browsers.

@@ -467,6 +467,7 @@ class TermuxCodeStudioApp(App):
                               show_hidden=self.settings.show_hidden)
         self.drawer_open = False
         self.tab = "editor"
+        self.browsers = {}          # tab key -> browser page
         self._insets = (0, 0, 0, 0)
         self._pending_errors = []
         self._asked_all_files = False
@@ -520,13 +521,14 @@ class TermuxCodeStudioApp(App):
         tabs = BoxLayout(size_hint_y=None, height=dp(40), padding=(dp(4), dp(3)), spacing=dp(4))
         paint(tabs, SURFACE)
         self.tab_buttons = {}
-        for key, text in (("editor", "Editor"), ("browser", "Browser")):
+        for key, text in (("editor", "Editor"), ("browser1", "Browser 1"),
+                          ("browser2", "Browser 2")):
             self.tab_buttons[key] = _flat_button(text, lambda k=key: self.show_tab(k))
             tabs.add_widget(self.tab_buttons[key])
         self.tab_buttons["editor"].background_color = ACCENT
         root.add_widget(tabs)
 
-        # `pages` holds exactly one of the two tab pages at a time
+        # `pages` holds exactly one tab page at a time
         self.pages = BoxLayout()
         self.editor_page = BoxLayout(orientation="vertical")
         self.top_bar = self._make("top_bar", "TopBar", _FallbackTopBar)
@@ -545,7 +547,8 @@ class TermuxCodeStudioApp(App):
 
         self.content.add_widget(self.body)
         self.editor_page.add_widget(self.content)
-        self.browser = self._make("browser_pane", "BrowserPane", _FallbackBrowser)
+        for key in ("browser1", "browser2"):  # each has its own page and history
+            self.browsers[key] = self._make("browser_pane", "BrowserPane", _FallbackBrowser)
         self.pages.add_widget(self.editor_page)
         root.add_widget(self.pages)
 
@@ -590,24 +593,25 @@ class TermuxCodeStudioApp(App):
     def show_tab(self, name: str):
         if name == self.tab:
             return
+        self._browser_call("hide")  # does nothing when leaving the editor
         self.tab = name
         for key, btn in self.tab_buttons.items():
             btn.background_color = ACCENT if key == name else SURFACE2
         self.pages.clear_widgets()
-        if name == "browser":
+        if name in self.browsers:
             editor_input = getattr(self.editor, "input", None)
             if editor_input is not None:
                 editor_input.focus = False
             self.save_current(silent=True)
-            self.pages.add_widget(self.browser)
+            self.pages.add_widget(self.browsers[name])
             self._browser_call("show")
         else:
-            self._browser_call("hide")
             self.pages.add_widget(self.editor_page)
             self.set_status("Ready")
 
-    def _browser_call(self, method: str):
-        fn = getattr(getattr(self, "browser", None), method, None)
+    def _browser_call(self, method: str, key: str = None):
+        """Call `method` on a browser page (default: the one in the current tab)."""
+        fn = getattr(self.browsers.get(key or self.tab), method, None)
         if fn is None:
             return None
         try:
@@ -817,8 +821,7 @@ class TermuxCodeStudioApp(App):
 
     def on_pause(self):
         self._flush()
-        if self.tab == "browser":
-            self._browser_call("hide")
+        self._browser_call("hide")
         return True  # keep the process alive; on_resume will be called
 
     def on_resume(self):
@@ -826,12 +829,12 @@ class TermuxCodeStudioApp(App):
             self.set_status("All files access granted")
         self._ensure_workspace()
         self._check_external_change()
-        if self.tab == "browser":
-            self._browser_call("show")
+        self._browser_call("show")
 
     def on_stop(self):
         self._flush()
-        self._browser_call("destroy")
+        for key in self.browsers:
+            self._browser_call("destroy", key)
         for ev in self._events:
             ev.cancel()
         self._events.clear()
@@ -851,7 +854,7 @@ class TermuxCodeStudioApp(App):
 
     def _on_key(self, window, key, *args):
         if key == 27:  # Android back / Esc
-            if self.tab == "browser":
+            if self.tab in self.browsers:
                 if not self._browser_call("handle_back"):
                     self.show_tab("editor")
             elif getattr(self.editor, "find_is_open", False):
