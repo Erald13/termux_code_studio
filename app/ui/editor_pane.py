@@ -9,6 +9,7 @@ Layout (one vertical stack, nothing overlaps):
 
     [ find / replace bar (hidden until Find is tapped) ]
     [ gutter | CodeEditor (scrolls both ways) ]
+    [ selection bar: Select All Copy Cut Paste ]
     [ helper bar: Tab { } ( ) [ ] " ' : (scrolls) | arrows ]
 
 How the pieces work
@@ -31,6 +32,7 @@ import threading
 from typing import Dict, List, Optional, Tuple
 
 from kivy.cache import Cache
+from kivy.core.clipboard import Clipboard
 from kivy.clock import Clock
 from kivy.core.text import Label as CoreLabel
 from kivy.core.text.markup import MarkupLabel
@@ -430,6 +432,28 @@ class HelperBar(BoxLayout):
 
 
 # --------------------------------------------------------------------------- #
+# Selection bar
+# --------------------------------------------------------------------------- #
+class SelectionBar(BoxLayout):
+    """[Select] [All] [Copy] [Cut] [Paste]
+
+    Select: while on, dragging in the editor selects text instead of scrolling.
+    """
+
+    def __init__(self, pane: "EditorPane", **kw):
+        super().__init__(orientation="horizontal", size_hint_y=None, height=dp(40),
+                         padding=(dp(4), dp(2)), spacing=dp(4), **kw)
+        T.paint(self, T.SURFACE)
+        T.edge(self, T.BORDER, "top")
+        small = sp(12)
+        self.btn_mode = T.FlatButton("Select", pane.toggle_select_mode, font_size=small)
+        self.add_widget(self.btn_mode)
+        for text, action in (("All", pane.select_all), ("Copy", pane.copy_selection),
+                             ("Cut", pane.cut_selection), ("Paste", pane.paste_clipboard)):
+            self.add_widget(T.FlatButton(text, action, font_size=small))
+
+
+# --------------------------------------------------------------------------- #
 # The pane
 # --------------------------------------------------------------------------- #
 class EditorPane(BoxLayout):
@@ -454,10 +478,15 @@ class EditorPane(BoxLayout):
             hint_text="Open a file from the drawer", hint_text_color=T.MUTED)
         # Optional properties: only set what this Kivy version has.
         for name, value in (("scroll_from_swipe", True), ("keyboard_suggestions", False),
-                            ("input_type", "text"), ("write_tab", False)):
+                            ("input_type", "text"), ("write_tab", False),
+                            ("use_handles", True), ("use_bubble", True)):
             if hasattr(self.input, name):
                 setattr(self.input, name, value)
         self.input.bind(text=self._on_text)
+        self.select_mode = False
+        self._sel = None          # last non-empty selection (start, end)
+        self._sel_clear = None
+        self.input.bind(selection_text=self._remember_selection)
 
         self.find_bar = FindBar(self)   # joins this pane only while open (see FindBar)
 
@@ -466,6 +495,8 @@ class EditorPane(BoxLayout):
         row.add_widget(self.gutter)
         row.add_widget(self.input)
         self.add_widget(row)
+        self.select_bar = SelectionBar(self)
+        self.add_widget(self.select_bar)
         self.helper = HelperBar(self)
         self.add_widget(self.helper)
 
@@ -577,9 +608,121 @@ class EditorPane(BoxLayout):
             self.c.refresh_title()
 
     def _on_text(self, *_) -> None:
+        self._sel = None
         if self._loading or not self.file_path:
             return
         if not self.is_dirty:
             self.is_dirty = True
             self._notify()
         self.input.schedule_highlight()
+
+    # ---- selection ------------------------------------------------------------------------
+    def _status(self, text: str) -> None:
+        setter = getattr(self.c, "set_status", None)
+        if callable(setter):
+            setter(text)
+
+    def _ready(self) -> bool:
+        if self.input.disabled:
+            self._status("Open a file first")
+            return False
+        return True
+
+    def _remember_selection(self, _w, value) -> None:
+        # Tapping a button can drop the editor's selection before the button
+        # fires, so keep the last selection for a moment.
+        if self._sel_clear is not None:
+            self._sel_clear.cancel()
+            self._sel_clear = None
+        if value:
+            ed = self.input
+            a, b = sorted((int(ed.selection_from), int(ed.selection_to)))
+            if b > a:
+                self._sel = (a, b)
+        else:
+            self._sel_clear = Clock.schedule_once(lambda dt: setattr(self, "_sel", None), 0.6)
+
+    def _range(self) -> Optional[Tuple[int, int]]:
+        ed = self.input
+        if ed.selection_text:
+            a, b = sorted((int(ed.selection_from), int(ed.selection_to)))
+            if b > a:
+                return a, b
+        if self._sel and self._sel[1] <= len(ed.text):
+            return self._sel
+        return None
+
+    def _refocus(self, reselect: Optional[Tuple[int, int]] = None) -> None:
+        ed = self.input
+
+        def focus(_dt):
+            ed.focus = True
+            if reselect:
+                Clock.schedule_once(lambda dt: self._reselect(reselect), 0.08)
+
+        Clock.schedule_once(focus, 0.05)
+
+    def _reselect(self, rng: Tuple[int, int]) -> None:
+        ed = self.input
+        a, b = rng
+        if b <= len(ed.text):
+            ed.cursor = ed.get_cursor_from_index(b)
+            ed.select_text(a, b)
+
+    def toggle_select_mode(self) -> None:
+        if not self._ready():
+            return
+        self.select_mode = not self.select_mode
+        # With swipe-scrolling off, dragging a finger selects text.
+        if hasattr(self.input, "scroll_from_swipe"):
+            self.input.scroll_from_swipe = not self.select_mode
+        self.select_bar.btn_mode.set_active(self.select_mode)
+        self._status("Select mode: drag to select. Tap Select again to scroll"
+                     if self.select_mode else "Scroll mode")
+
+    def select_all(self) -> None:
+        if not self._ready():
+            return
+        ed = self.input
+        ed.focus = True
+        Clock.schedule_once(lambda dt: ed.select_all(), 0.08)
+
+    def copy_selection(self) -> None:
+        if not self._ready():
+            return
+        rng = self._range()
+        if not rng:
+            self._status("Select some text first")
+            return
+        Clipboard.copy(self.input.text[rng[0]:rng[1]])
+        self._status("Copied %d characters" % (rng[1] - rng[0]))
+        self._refocus(rng)
+
+    def cut_selection(self) -> None:
+        if not self._ready():
+            return
+        rng = self._range()
+        if not rng:
+            self._status("Select some text first")
+            return
+        ed = self.input
+        Clipboard.copy(ed.text[rng[0]:rng[1]])
+        ed.select_text(*rng)
+        ed.delete_selection()
+        self._status("Cut %d characters" % (rng[1] - rng[0]))
+        self._refocus()
+
+    def paste_clipboard(self) -> None:
+        if not self._ready():
+            return
+        text = (Clipboard.paste() or "").replace("\r\n", "\n")
+        if not text:
+            self._status("Clipboard is empty")
+            return
+        ed = self.input
+        rng = self._range()
+        if rng:  # pasting over a selection replaces it
+            ed.select_text(*rng)
+            ed.delete_selection()
+        ed.insert_text(text)
+        self._refocus()
