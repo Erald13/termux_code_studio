@@ -448,6 +448,12 @@ class _FallbackEditor(BoxLayout):
             self.c.refresh_title()
 
 
+class _FallbackBrowser(BoxLayout):
+    def __init__(self, controller, **kw):
+        super().__init__(**kw)
+        self.add_widget(_label("The browser could not be loaded.", halign="center"))
+
+
 # --------------------------------------------------------------------------- #
 # Application
 # --------------------------------------------------------------------------- #
@@ -460,6 +466,7 @@ class TermuxCodeStudioApp(App):
         self.fm = FileManager(self.settings.workspace_root,
                               show_hidden=self.settings.show_hidden)
         self.drawer_open = False
+        self.tab = "editor"
         self._insets = (0, 0, 0, 0)
         self._pending_errors = []
         self._asked_all_files = False
@@ -510,8 +517,20 @@ class TermuxCodeStudioApp(App):
         self.banner = CrashBanner()
         root.add_widget(self.banner)
 
+        tabs = BoxLayout(size_hint_y=None, height=dp(40), padding=(dp(4), dp(3)), spacing=dp(4))
+        paint(tabs, SURFACE)
+        self.tab_buttons = {}
+        for key, text in (("editor", "Editor"), ("browser", "Browser")):
+            self.tab_buttons[key] = _flat_button(text, lambda k=key: self.show_tab(k))
+            tabs.add_widget(self.tab_buttons[key])
+        self.tab_buttons["editor"].background_color = ACCENT
+        root.add_widget(tabs)
+
+        # `pages` holds exactly one of the two tab pages at a time
+        self.pages = BoxLayout()
+        self.editor_page = BoxLayout(orientation="vertical")
         self.top_bar = self._make("top_bar", "TopBar", _FallbackTopBar)
-        root.add_widget(self.top_bar)
+        self.editor_page.add_widget(self.top_bar)
 
         self.content = BoxLayout(orientation="vertical")
         self.body = BoxLayout(orientation="horizontal")
@@ -525,7 +544,10 @@ class TermuxCodeStudioApp(App):
         self.body.add_widget(self.editor_holder)
 
         self.content.add_widget(self.body)
-        root.add_widget(self.content)
+        self.editor_page.add_widget(self.content)
+        self.browser = self._make("browser_pane", "BrowserPane", _FallbackBrowser)
+        self.pages.add_widget(self.editor_page)
+        root.add_widget(self.pages)
 
         self.status = _label("Ready", size_hint_y=None, height=dp(24), font_size=sp(11),
                              color=MUTED, padding=(dp(8), 0))
@@ -565,6 +587,35 @@ class TermuxCodeStudioApp(App):
         self.root_layout.padding = list(ins)
 
     # ---- controller API (used by ui/* widgets) ------------------------------
+    def show_tab(self, name: str):
+        if name == self.tab:
+            return
+        self.tab = name
+        for key, btn in self.tab_buttons.items():
+            btn.background_color = ACCENT if key == name else SURFACE2
+        self.pages.clear_widgets()
+        if name == "browser":
+            editor_input = getattr(self.editor, "input", None)
+            if editor_input is not None:
+                editor_input.focus = False
+            self.save_current(silent=True)
+            self.pages.add_widget(self.browser)
+            self._browser_call("show")
+        else:
+            self._browser_call("hide")
+            self.pages.add_widget(self.editor_page)
+            self.set_status("Ready")
+
+    def _browser_call(self, method: str):
+        fn = getattr(getattr(self, "browser", None), method, None)
+        if fn is None:
+            return None
+        try:
+            return fn()
+        except Exception:
+            self.show_crash(log_exception(*sys.exc_info(), f"browser.{method}()"))
+            return None
+
     def toggle_drawer(self):
         self.drawer_open = not self.drawer_open
         if self.drawer_open and hasattr(self.drawer, "refresh"):
@@ -766,6 +817,8 @@ class TermuxCodeStudioApp(App):
 
     def on_pause(self):
         self._flush()
+        if self.tab == "browser":
+            self._browser_call("hide")
         return True  # keep the process alive; on_resume will be called
 
     def on_resume(self):
@@ -773,9 +826,12 @@ class TermuxCodeStudioApp(App):
             self.set_status("All files access granted")
         self._ensure_workspace()
         self._check_external_change()
+        if self.tab == "browser":
+            self._browser_call("show")
 
     def on_stop(self):
         self._flush()
+        self._browser_call("destroy")
         for ev in self._events:
             ev.cancel()
         self._events.clear()
@@ -795,7 +851,10 @@ class TermuxCodeStudioApp(App):
 
     def _on_key(self, window, key, *args):
         if key == 27:  # Android back / Esc
-            if getattr(self.editor, "find_is_open", False):
+            if self.tab == "browser":
+                if not self._browser_call("handle_back"):
+                    self.show_tab("editor")
+            elif getattr(self.editor, "find_is_open", False):
                 self.editor.close_find()
             elif self.drawer_open:
                 self.close_drawer()

@@ -61,6 +61,8 @@ android.permissions = INTERNET,READ_EXTERNAL_STORAGE(maxSdkVersion=32),WRITE_EXT
 # Come back to the same task when returning from Termux / settings.
 android.manifest.launch_mode = singleTask
 android.allow_backup = False
+# The browser tab may open plain http:// sites (e.g. a local dev server).
+android.extra_manifest_application_arguments = ./manifest/cleartext.xml
 android.copy_libs = 1
 android.logcat_filters = *:S python:D
 android.enable_androidx = True
