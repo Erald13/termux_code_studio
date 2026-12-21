@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import traceback
 from collections import deque
+from itertools import count
 
+from android import activity as android_activity
 from android.runnable import run_on_ui_thread
 from jnius import PythonJavaClass, autoclass, java_method
 from jnius import cast
@@ -16,6 +18,7 @@ from kivy.clock import Clock
 _KEYCODE_BACK = 4
 _ACTION_DOWN, _ACTION_UP = 0, 1
 _VISIBLE, _GONE = 0, 8
+_request_codes = count(7100)  # one per web view, to route file picker results
 
 
 class _KeyListener(PythonJavaClass):
@@ -55,7 +58,7 @@ class _TouchListener(PythonJavaClass):
 
 
 class _DownloadListener(PythonJavaClass):
-    """Hand downloads to the phone's default browser."""
+    """Save downloads to the phone's Download folder with DownloadManager."""
     __javainterfaces__ = ["android/webkit/DownloadListener"]
     __javacontext__ = "app"
 
@@ -65,11 +68,28 @@ class _DownloadListener(PythonJavaClass):
 
     @java_method("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V")
     def onDownloadStart(self, url, agent, disposition, mimetype, length):
-        Intent = autoclass("android.content.Intent")
-        Uri = autoclass("android.net.Uri")
         try:
-            self.owner.activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            if not url.startswith(("http://", "https://")):
+                self.owner.toast("This kind of download is not supported")
+                return
+            Request = autoclass("android.app.DownloadManager$Request")
+            name = autoclass("android.webkit.URLUtil").guessFileName(url, disposition, mimetype)
+            request = Request(autoclass("android.net.Uri").parse(url))
+            # send the page's sign-in cookies, or private files fail
+            cookie = autoclass("android.webkit.CookieManager").getInstance().getCookie(url)
+            if cookie:
+                request.addRequestHeader("Cookie", cookie)
+            request.addRequestHeader("User-Agent", agent)
+            request.setMimeType(mimetype)
+            request.setNotificationVisibility(1)  # keep the "finished" notification
+            folder = autoclass("android.os.Environment").DIRECTORY_DOWNLOADS
+            request.setDestinationInExternalPublicDir(folder, name)
+            manager = cast("android.app.DownloadManager",
+                           self.owner.activity.getSystemService("download"))
+            manager.enqueue(request)
+            self.owner.toast("Downloading to Download/" + name)
         except Exception:
+            self.owner.toast("Download failed")
             self.owner.report()
 
 
@@ -97,11 +117,25 @@ class AndroidWebView:
         self._bounds = None
         self._queue = deque()
         self._js_result = _JsResult()
+        self._request_code = next(_request_codes)
+        self._chooser = None
+        self._Chooser = autoclass("org.tcs.browser.ChooserChromeClient")
+        android_activity.bind(on_activity_result=self._on_activity_result)
         self._drain = run_on_ui_thread(self._run_queue)
 
     def report(self):
         text = traceback.format_exc()
         Clock.schedule_once(lambda dt: self.on_error(text), 0)
+
+    def toast(self, text):
+        """Short on-screen message; call on Android's UI thread."""
+        String = autoclass("java.lang.String")
+        autoclass("android.widget.Toast").makeText(self.activity, String(text), 1).show()
+
+    def _on_activity_result(self, request_code, result_code, intent):
+        if request_code == self._request_code:
+            self._post(lambda: self._chooser is not None
+                       and self._chooser.onResult(result_code, intent))
 
     def _post(self, fn):
         self._queue.append(fn)
@@ -129,10 +163,11 @@ class AndroidWebView:
             s.setDisplayZoomControls(False)
             # this app has All files access: keep web pages away from local files
             s.setAllowFileAccess(False)
-            s.setAllowContentAccess(False)
+            s.setAllowContentAccess(True)  # picked upload files are content:// URIs
             # a WebViewClient keeps links inside the app
             view.setWebViewClient(autoclass("android.webkit.WebViewClient")())
-            view.setWebChromeClient(autoclass("android.webkit.WebChromeClient")())
+            self._chooser = self._Chooser(self.activity, self._request_code)
+            view.setWebChromeClient(self._chooser)
             self._listeners = (_KeyListener(self), _TouchListener(self), _DownloadListener(self))
             view.setOnKeyListener(self._listeners[0])
             view.setOnTouchListener(self._listeners[1])
@@ -208,6 +243,7 @@ class AndroidWebView:
         self._with_view(read)
 
     def destroy(self):
+        android_activity.unbind(on_activity_result=self._on_activity_result)
         def apply(view):
             cast("android.view.ViewGroup", view.getParent()).removeView(view)
             view.destroy()

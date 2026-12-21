@@ -65,7 +65,9 @@ class TerminalPane(BoxLayout):
             self._send("/", "/"), self._send("|", "|"), self._send("~", "~"),
             self._arrow("left"), self._arrow("down"), self._arrow("right"),
             self._nav("PgDn", "pgdn")))
+        self.btn_select = self._key("Select", lambda: self._js(ttyd.js_select()))
         self.add_widget(self._row(
+            self.btn_select,
             self._key("Paste", self._paste),
             self._send("Clear", "\x0c"),
             *[self._key(label, lambda c=cmd: self._js(ttyd.js_paste(c)))
@@ -185,9 +187,11 @@ class TerminalPane(BoxLayout):
 
     def _on_modifiers(self, result: str) -> None:
         parts = result.strip('"').split(",")
-        if len(parts) == 2:
+        if len(parts) == 3:
             self.btn_ctrl.set_active(parts[0] == "1")
             self.btn_alt.set_active(parts[1] == "1")
+            self.btn_select.set_active(parts[2] == "1")
+            self.btn_select.text = "Done" if parts[2] == "1" else "Select"
 
     def _paste(self) -> None:
         text = Clipboard.paste()

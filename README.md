@@ -110,10 +110,13 @@ one normally signs you in on the other.
 - To view a local server running in Termux, enter its address, for example
   `localhost:8000`. Local addresses use `http://` unless you type otherwise.
 
-Limits: two browser tabs, with no bookmarks or way to add more; no file
-uploads, camera or location access, fullscreen video or app links such as
-`intent:`. Downloads are handed to the phone's default browser. Some sites,
-including Google sign-in, may refuse embedded browsers.
+**Uploads:** tap a page's upload button to open Android's file picker.
+**Downloads** are saved to the phone's `Download` folder.
+
+Limits: two browser tabs, with no bookmarks or way to add more; no camera or
+location access, fullscreen video, app links such as `intent:`, or downloads of
+`blob:` and `data:` links. Some sites, including Google sign-in, may refuse
+embedded browsers. Uploads use `java/`, so keep that folder in the repository.
 
 The browser uses Android's WebView, so it does not work in the desktop preview.
 Plain `http://` is enabled by `manifest/cleartext.xml`, which `buildozer.spec`
@@ -141,6 +144,8 @@ and come back.
 
 - **Ctrl** and **Alt** apply to the next key, then switch off.
 - **Update**, **Python**, **Git** and **Ubuntu** type a command; press Enter to run it.
+- To copy, tap **Select**, long-press the text, choose **Copy**, then tap
+  **Done**. **Paste** inserts the clipboard into the shell.
 - **New session** reconnects with a fresh shell and ends the old one. Run `tmux`
   (`pkg install tmux`) for work that must survive this.
 - For long installs, run `termux-wake-lock` and allow Termux to run in the

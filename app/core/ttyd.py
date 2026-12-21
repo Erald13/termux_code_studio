@@ -80,7 +80,32 @@ if (!window.tcs) {
 }
 var m = window.tcs;
 """
-_STATE = 'return (m.ctrl ? 1 : 0) + "," + (m.alt ? 1 : 0);'
+_STATE = ('return (m.ctrl ? 1 : 0) + "," + (m.alt ? 1 : 0) + ","'
+          ' + (document.getElementById("tcs-select") ? 1 : 0);')
+
+# xterm.js text cannot be long-pressed, so show it as ordinary selectable text
+_SELECT = r"""
+var o = document.getElementById("tcs-select");
+if (o) { o.remove(); t.focus(); }
+else {
+  var b = t.buffer.active, text = "";
+  for (var i = 0; i < b.length; i++) {
+    var line = b.getLine(i);
+    if (i && !line.isWrapped) text += "\n";
+    text += line.translateToString(true);
+  }
+  o = document.createElement("pre");
+  o.id = "tcs-select";
+  o.textContent = text.replace(/\s+$/, "");
+  o.style.cssText = "position:fixed;top:0;left:0;right:0;bottom:0;z-index:9999;" +
+    "margin:0;padding:8px;overflow:auto;background:#1e1f24;color:#eee;" +
+    "font:13px monospace;white-space:pre-wrap;word-break:break-all;" +
+    "user-select:text;-webkit-user-select:text";
+  document.body.appendChild(o);
+  o.scrollTop = o.scrollHeight;
+  t.blur();
+}
+"""
 
 # name -> (CSI parameter, final byte)
 _NAV = {"up": ("", "A"), "down": ("", "B"), "right": ("", "C"), "left": ("", "D"),
@@ -98,6 +123,11 @@ def js_state() -> str:
 def js_toggle(modifier: str) -> str:
     """modifier: "ctrl" or "alt"."""
     return _script(f"m.{modifier} = !m.{modifier};")
+
+
+def js_select() -> str:
+    """Open or close the selectable copy of the terminal text."""
+    return _script(_SELECT)
 
 
 def js_send(data: str) -> str:

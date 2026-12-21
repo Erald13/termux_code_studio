@@ -63,6 +63,8 @@ android.manifest.launch_mode = singleTask
 android.allow_backup = False
 # The browser tab may open plain http:// sites (e.g. a local dev server).
 android.extra_manifest_application_arguments = ./manifest/cleartext.xml
+# Java helper that opens the file picker for uploads in the browser tabs.
+android.add_src = ./java
 android.copy_libs = 1
 android.logcat_filters = *:S python:D
 android.enable_androidx = True
