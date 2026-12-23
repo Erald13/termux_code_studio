@@ -25,34 +25,6 @@ FONT_NAME = "JetBrainsMono"
 FONT_FILE = os.path.join(ASSETS_DIR, "fonts", "JetBrainsMono-Regular.ttf")
 
 # --------------------------------------------------------------------------- #
-# Termux integration
-# https://github.com/termux/termux-app/wiki/RUN_COMMAND-Intent
-#
-# One-time setup inside Termux:
-#   echo "allow-external-apps=true" >> ~/.termux/termux.properties
-#   termux-reload-settings
-# and (optional, for shared workspace access) `termux-setup-storage`.
-# --------------------------------------------------------------------------- #
-TERMUX_PACKAGE = "com.termux"
-TERMUX_RUN_COMMAND_SERVICE = "com.termux.app.RunCommandService"
-RUN_COMMAND_ACTION = "com.termux.RUN_COMMAND"
-TERMUX_RUN_COMMAND_PERMISSION = "com.termux.permission.RUN_COMMAND"
-
-EXTRA_COMMAND_PATH = "com.termux.RUN_COMMAND_PATH"
-EXTRA_ARGUMENTS = "com.termux.RUN_COMMAND_ARGUMENTS"
-EXTRA_WORKDIR = "com.termux.RUN_COMMAND_WORKDIR"
-EXTRA_BACKGROUND = "com.termux.RUN_COMMAND_BACKGROUND"
-EXTRA_SESSION_ACTION = "com.termux.RUN_COMMAND_SESSION_ACTION"
-# 0 = new session + open Termux, 1 = new session, stay here,
-# 2 = reuse current session + open Termux, 3 = reuse current, stay here.
-SESSION_ACTION_NEW_AND_OPEN = "0"
-SESSION_ACTION_NEW_NO_OPEN = "1"
-
-TERMUX_PREFIX = "/data/data/com.termux/files/usr"
-TERMUX_HOME = "/data/data/com.termux/files/home"
-TERMUX_BASH = f"{TERMUX_PREFIX}/bin/bash"
-
-# --------------------------------------------------------------------------- #
 # Workspace / files
 # --------------------------------------------------------------------------- #
 MAX_OPEN_BYTES = 2 * 1024 * 1024  # refuse to load files larger than 2 MB

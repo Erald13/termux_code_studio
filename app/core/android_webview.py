@@ -5,6 +5,7 @@ work is queued onto Android's UI thread. Callbacks arrive on the Kivy thread.
 """
 from __future__ import annotations
 
+import json
 import traceback
 from collections import deque
 from itertools import count
@@ -58,7 +59,7 @@ class _TouchListener(PythonJavaClass):
 
 
 class _DownloadListener(PythonJavaClass):
-    """Save downloads to the phone's Download folder with DownloadManager."""
+    """Every download the page starts (links, files, blob:/data: URLs)."""
     __javainterfaces__ = ["android/webkit/DownloadListener"]
     __javacontext__ = "app"
 
@@ -69,28 +70,23 @@ class _DownloadListener(PythonJavaClass):
     @java_method("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V")
     def onDownloadStart(self, url, agent, disposition, mimetype, length):
         try:
-            if not url.startswith(("http://", "https://")):
-                self.owner.toast("This kind of download is not supported")
-                return
-            Request = autoclass("android.app.DownloadManager$Request")
-            name = autoclass("android.webkit.URLUtil").guessFileName(url, disposition, mimetype)
-            request = Request(autoclass("android.net.Uri").parse(url))
-            # send the page's sign-in cookies, or private files fail
-            cookie = autoclass("android.webkit.CookieManager").getInstance().getCookie(url)
-            if cookie:
-                request.addRequestHeader("Cookie", cookie)
-            request.addRequestHeader("User-Agent", agent)
-            request.setMimeType(mimetype)
-            request.setNotificationVisibility(1)  # keep the "finished" notification
-            folder = autoclass("android.os.Environment").DIRECTORY_DOWNLOADS
-            request.setDestinationInExternalPublicDir(folder, name)
-            manager = cast("android.app.DownloadManager",
-                           self.owner.activity.getSystemService("download"))
-            manager.enqueue(request)
-            self.owner.toast("Downloading to Download/" + name)
+            self.owner.start_download(url, agent, disposition, mimetype)
         except Exception:
             self.owner.toast("Download failed")
             self.owner.report()
+
+
+# Runs in the page: reads a blob:/data: file and hands it to the Java bridge.
+_INLINE_SAVE_JS = """(function () {
+  var u = %s, n = %s;
+  var fail = function () { try { TcsDownload.fail(); } catch (e) {} };
+  fetch(u).then(function (r) { return r.blob(); }).then(function (b) {
+    var fr = new FileReader();
+    fr.onload = function () { TcsDownload.save(fr.result, n); };
+    fr.onerror = fail;
+    fr.readAsDataURL(b);
+  }).catch(fail);
+})();"""
 
 
 class _JsResult(PythonJavaClass):
@@ -241,6 +237,55 @@ class AndroidWebView:
                      view.canGoBack(), view.canGoForward())
             Clock.schedule_once(lambda dt: self.on_state(*state), 0)
         self._with_view(read)
+
+    # ---- downloads ----------------------------------------------------------------
+    def start_download(self, url, agent, disposition, mimetype):
+        """Save what the page offers. Call on Android's UI thread."""
+        if url.startswith(("blob:", "data:")):
+            self._save_inline(url, disposition, mimetype)
+            return
+        if not url.startswith(("http://", "https://")):
+            self.toast("This kind of download is not supported")
+            return
+        URLUtil = autoclass("android.webkit.URLUtil")
+        name = URLUtil.guessFileName(url, disposition, mimetype)
+        Request = autoclass("android.app.DownloadManager$Request")
+        request = Request(autoclass("android.net.Uri").parse(url))
+        # send the page's sign-in cookies, or private files fail
+        cookie = autoclass("android.webkit.CookieManager").getInstance().getCookie(url)
+        if cookie:
+            request.addRequestHeader("Cookie", cookie)
+        if not agent and self.view is not None:
+            agent = self.view.getSettings().getUserAgentString()
+        if agent:
+            request.addRequestHeader("User-Agent", agent)
+        if mimetype:
+            request.setMimeType(mimetype)
+        request.setNotificationVisibility(1)  # keep the "finished" notification
+        folder = autoclass("android.os.Environment").DIRECTORY_DOWNLOADS
+        request.setDestinationInExternalPublicDir(folder, name)
+        manager = cast("android.app.DownloadManager",
+                       self.activity.getSystemService("download"))
+        manager.enqueue(request)
+        self.toast("Downloading to Download/" + name)
+
+    def download_current(self):
+        """Save the file the current page shows (the Save button)."""
+        self._with_view(lambda v: self.start_download(v.getUrl() or "", None, None, None))
+
+    def _save_inline(self, url, disposition, mimetype):
+        view = self.view
+        if view is None:
+            return
+        name = autoclass("android.webkit.URLUtil").guessFileName(url, disposition, mimetype)
+        # The bridge is only attached while this one save runs, and removed when
+        # it finishes (or after a timeout), so pages cannot use it at other times.
+        bridge = autoclass("org.tcs.browser.DownloadBridge")(self.activity, view)
+        view.addJavascriptInterface(bridge, "TcsDownload")
+        view.evaluateJavascript(_INLINE_SAVE_JS % (json.dumps(url), json.dumps(name)), None)
+        self.toast("Saving " + name + " ...")
+        Clock.schedule_once(
+            lambda dt: self._post(lambda: view.removeJavascriptInterface("TcsDownload")), 60)
 
     def destroy(self):
         android_activity.unbind(on_activity_result=self._on_activity_result)

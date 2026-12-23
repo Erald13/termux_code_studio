@@ -48,8 +48,7 @@ android.release_artifact = apk
 # - *_EXTERNAL_STORAGE: only effective up to Android 12 (API 32).
 # - MANAGE_EXTERNAL_STORAGE: "All files access" for the shared workspace on
 #   Android 11+ (the app sends the user to the settings page on first run).
-# - com.termux.permission.RUN_COMMAND: lets us fire Termux's RUN_COMMAND intent.
-android.permissions = INTERNET,READ_EXTERNAL_STORAGE(maxSdkVersion=32),WRITE_EXTERNAL_STORAGE(maxSdkVersion=32),MANAGE_EXTERNAL_STORAGE,com.termux.permission.RUN_COMMAND
+android.permissions = INTERNET,READ_EXTERNAL_STORAGE(maxSdkVersion=32),WRITE_EXTERNAL_STORAGE(maxSdkVersion=32),MANAGE_EXTERNAL_STORAGE
 
 # Android 11+ package visibility for com.termux (<queries>). The CI workflow
 # generates this file and enables the line below. For local builds create

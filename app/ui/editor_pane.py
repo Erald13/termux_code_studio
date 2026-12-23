@@ -98,8 +98,14 @@ def _markup(text: str, spans, tab_width: int) -> str:
 # The text widget
 # --------------------------------------------------------------------------- #
 class CodeEditor(TextInput):
+    # True: a finger that drags over the text scrolls it and does NOT focus the
+    # editor, so the keyboard stays closed. Only a tap focuses it.
+    # EditorPane turns this off in Select mode, where dragging selects text.
+    hold_keyboard = True
+
     def __init__(self, **kw):
         # Plain attributes first: Kivy may call our overrides during __init__.
+        self._tap = None          # (touch uid, x, y) of a press that may be a tap
         self._hl_lang: Optional[str] = None
         self._hl_map: Dict[str, Optional[Spans]] = {}
         self._hl_version = 0
@@ -108,6 +114,42 @@ class CodeEditor(TextInput):
         self.indent_unit = "    "
         self.auto_indent_on = True
         super().__init__(**kw)
+
+    # ---- keyboard: tap to edit, drag to scroll -----------------------------------
+    def on_touch_down(self, touch):
+        if (self.hold_keyboard and not self.focus and not self.disabled
+                and self.collide_point(*touch.pos)
+                and not getattr(touch, "is_mouse_scrolling", False)):
+            # Stop Kivy from focusing us on press (that is what opens the keyboard).
+            # TextInput still handles the touch, so swiping scrolls as before.
+            self._tap = (touch.uid, touch.x, touch.y)
+            self.is_focusable = False
+            handled = super().on_touch_down(touch)
+            self.is_focusable = True
+            if self.focus:
+                self.focus = False
+            return handled
+        return super().on_touch_down(touch)
+
+    def on_touch_move(self, touch):
+        tap = self._tap
+        if tap and touch.uid == tap[0] and (
+                abs(touch.x - tap[1]) > dp(12) or abs(touch.y - tap[2]) > dp(12)):
+            self._tap = None      # it is a scroll (or a drag), not a tap
+        return super().on_touch_move(touch)
+
+    def on_touch_up(self, touch):
+        tap = self._tap
+        if tap and touch.uid == tap[0]:
+            self._tap = None
+            if (not self.disabled and self.collide_point(*touch.pos)
+                    and abs(touch.x - tap[1]) <= dp(12) and abs(touch.y - tap[2]) <= dp(12)):
+                try:
+                    self.cursor = self.get_cursor_from_xy(*touch.pos)
+                except Exception:
+                    pass
+                self.focus = True  # the tap: now open the keyboard
+        return super().on_touch_up(touch)
 
     # ---- highlighting -----------------------------------------------------------
     def set_language(self, lang: Optional[str]) -> None:
@@ -676,6 +718,7 @@ class EditorPane(BoxLayout):
         # With swipe-scrolling off, dragging a finger selects text.
         if hasattr(self.input, "scroll_from_swipe"):
             self.input.scroll_from_swipe = not self.select_mode
+        self.input.hold_keyboard = not self.select_mode
         self.select_bar.btn_mode.set_active(self.select_mode)
         self._status("Select mode: drag to select. Tap Select again to scroll"
                      if self.select_mode else "Scroll mode")

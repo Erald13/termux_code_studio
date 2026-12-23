@@ -522,7 +522,7 @@ class TermuxCodeStudioApp(App):
         paint(tabs, SURFACE)
         self.tab_buttons = {}
         for key, text in (("editor", "Editor"), ("browser1", "Browser 1"),
-                          ("browser2", "Browser 2"), ("terminal", "Terminal")):
+                          ("browser2", "Browser 2")):
             self.tab_buttons[key] = _flat_button(text, lambda k=key: self.show_tab(k))
             tabs.add_widget(self.tab_buttons[key])
         self.tab_buttons["editor"].background_color = ACCENT
@@ -549,8 +549,6 @@ class TermuxCodeStudioApp(App):
         self.editor_page.add_widget(self.content)
         for key in ("browser1", "browser2"):  # each has its own page and history
             self.browsers[key] = self._make("browser_pane", "BrowserPane", _FallbackBrowser)
-        # the terminal is a web page too, with the same show/hide/destroy methods
-        self.browsers["terminal"] = self._make("terminal_pane", "TerminalPane", _FallbackBrowser)
         self.pages.add_widget(self.editor_page)
         root.add_widget(self.pages)
 
@@ -757,8 +755,7 @@ class TermuxCodeStudioApp(App):
         try:
             from android.permissions import Permission, request_permissions
             request_permissions([Permission.READ_EXTERNAL_STORAGE,
-                                 Permission.WRITE_EXTERNAL_STORAGE,
-                                 cfg.TERMUX_RUN_COMMAND_PERMISSION],
+                                 Permission.WRITE_EXTERNAL_STORAGE],
                                 self._on_permissions)
         except Exception:
             self.show_crash(log_exception(*sys.exc_info(), "request_permissions"))

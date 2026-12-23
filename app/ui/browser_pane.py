@@ -40,7 +40,8 @@ class BrowserPane(BoxLayout):
                                    padding=[dp(8), dp(10), dp(8), dp(8)])
         self.btn_reload = button("Reload", self._reload_or_stop, dp(56))
         for w in (self.btn_back, self.btn_fwd, self.url_in,
-                  button("Go", self.go, dp(36)), self.btn_reload):
+                  button("Go", self.go, dp(36)), button("Save", self.save, dp(44)),
+                  self.btn_reload):
             bar.add_widget(w)
         self.add_widget(bar)
         self.url_in.bind(on_text_validate=lambda *_: self.go(), focus=self._on_url_focus)
@@ -89,6 +90,12 @@ class BrowserPane(BoxLayout):
         self._unfocus_url()
         if url and self.web is not None:
             self.web.load(url)
+
+    def save(self) -> None:
+        """Download the file behind this page (or the page itself) to Download/."""
+        if self.web is not None:
+            self._unfocus_url()
+            self.web.download_current()
 
     def _reload_or_stop(self) -> None:
         if self.web is not None:
